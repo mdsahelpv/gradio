@@ -171,3 +171,24 @@ describe("parse_table_file", () => {
 		expect(await parse_table_file(file)).toEqual({ headers: [], values: [] });
 	});
 });
+
+describe("parse_table_file quoted empty rows", () => {
+	test("keeps a quoted empty row in a single-column file", async () => {
+		const file = new File(["name\nAlice\n\"\"\nBob\n"], "data.csv");
+		expect(await parse_table_file(file)).toEqual({
+			headers: ["name"],
+			values: [["Alice"], [""], ["Bob"]]
+		});
+	});
+
+	test("ignores a CRLF blank line but keeps a quoted empty row", async () => {
+		const file = new File(
+			["name\r\nAlice\r\n\r\n\"\"\r\nBob\r\n"],
+			"data.csv"
+		);
+		expect(await parse_table_file(file)).toEqual({
+			headers: ["name"],
+			values: [["Alice"], [""], ["Bob"]]
+		});
+	});
+});
