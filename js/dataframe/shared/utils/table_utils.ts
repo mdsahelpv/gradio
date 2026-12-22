@@ -67,11 +67,10 @@ export async function parse_table_file(
 	let ragged: string[][] | undefined;
 	let unsplit: string[][] | undefined;
 	for (const delimiter of candidates) {
-		// a blank line parses to a single empty field, which both the width
-		// checks below and the caller's ragged check would read as a short row
+		// blank lines are removed before parsing, so a quoted empty record
+		// is kept and a blank line is not read as a short row
 		const parsed = dsvFormat(delimiter)
-			.parseRows(text)
-			.filter((row) => row.length > 1 || row[0] !== "");
+			.parseRows(without_blank_lines(text));
 		const width = parsed[0]?.length ?? 0;
 		// the extension is first in `candidates`, so this keeps its parse for the
 		// single-column case rather than running it again at the end
@@ -89,4 +88,38 @@ export async function parse_table_file(
 	}
 	const [head = [], ...rest] = consistent ?? ragged ?? unsplit ?? [];
 	return { headers: head.map((h) => h ?? ""), values: rest };
+}
+
+// Remove truly blank lines before parsing. After parsing, a blank line and
+// a quoted empty record (`""`) both become [""], so filtering parsed rows
+// would drop the quoted record too. Blank lines inside a quoted field are
+// part of that field and are kept.
+function without_blank_lines(text: string): string {
+	let in_quotes = false;
+	let at_field_start = true;
+	const kept: string[] = [];
+
+	for (const line of text.split("\n")) {
+		const content = line.endsWith("\r") ? line.slice(0, -1) : line;
+		if (!in_quotes && content === "") continue;
+		kept.push(line);
+
+		for (let i = 0; i < content.length; i++) {
+			const char = content[i];
+			if (in_quotes) {
+				if (char === '"') {
+					if (content[i + 1] === '"') i++;
+					else in_quotes = false;
+				}
+			} else if (char === '"' && at_field_start) {
+				in_quotes = true;
+				at_field_start = false;
+			} else {
+				at_field_start = char === "," || char === "\t";
+			}
+		}
+		if (!in_quotes) at_field_start = true;
+	}
+
+	return kept.join("\n");
 }
